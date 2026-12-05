@@ -14,25 +14,25 @@ for _name in (
 ):
     os.environ.pop(_name, None)
 
-from collections.abc import AsyncIterator, Callable, Iterator  # noqa: E402
-from contextlib import AbstractContextManager  # noqa: E402
-from dataclasses import dataclass  # noqa: E402
+from collections.abc import AsyncIterator, Callable, Iterator
+from contextlib import AbstractContextManager
+from dataclasses import dataclass
 
-import pytest  # noqa: E402
-from fastapi import FastAPI  # noqa: E402
-from httpx import ASGITransport, AsyncClient  # noqa: E402
-from sqlalchemy import Engine  # noqa: E402
-from sqlalchemy.orm import Session, sessionmaker  # noqa: E402
-from sqlalchemy.pool import StaticPool  # noqa: E402
+import pytest
+from fastapi import FastAPI
+from httpx import ASGITransport, AsyncClient
+from sqlalchemy import Engine
+from sqlalchemy.orm import Session, sessionmaker
+from sqlalchemy.pool import StaticPool
 
-from app.core.deps import get_db  # noqa: E402
-from app.core.security import create_access_token  # noqa: E402
-from app.db.base import Base  # noqa: E402
-from app.db.session import create_db_engine  # noqa: E402
-from app.main import app as fastapi_app  # noqa: E402
-from app.models.enums import Role  # noqa: E402
-from app.models.user import User  # noqa: E402
-from app.services.users import create_user  # noqa: E402
+from app.api.deps import get_db
+from app.core.security import create_access_token
+from app.db.base import Base
+from app.db.session import create_db_engine
+from app.main import app as fastapi_app
+from app.models.enums import Role
+from app.models.user import User
+from app.services.users import create_user
 
 PASSWORDS = {
     "admin": "Admin-Test-2026",
@@ -103,6 +103,7 @@ def accounts(db: Session) -> Accounts:
         )
         ids[username] = user.id
         tokens[username], _ = create_access_token(user.id, username, role.value)
+    db.commit()
     return Accounts(ids=ids, tokens=tokens)
 
 

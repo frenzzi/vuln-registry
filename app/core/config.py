@@ -14,7 +14,6 @@ class Settings(BaseSettings):
         env_prefix="APP_", env_file=".env", env_file_encoding="utf-8", extra="ignore"
     )
 
-    # Значения по умолчанию нет намеренно: без ключа приложение не стартует.
     secret_key: str
     token_ttl_minutes: int = Field(default=60, ge=1)
     database_url: str = "sqlite:///./vuln_registry.db"

@@ -1,5 +1,3 @@
-"""Парольная политика (BR-1)."""
-
 from app.core.exceptions import AppError
 
 MIN_LENGTH = 10

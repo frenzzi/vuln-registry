@@ -1,20 +1,20 @@
-"""Жизненный цикл обнаружения (BR-6), дедупликация (BR-5), пересчёт риска (BR-4)."""
-
 from dataclasses import dataclass, field
 from datetime import datetime
 from typing import Literal
 
-from sqlalchemy import select
+from sqlalchemy import func, literal, select, update
 from sqlalchemy.orm import Session
 
-from app.core.exceptions import AppError, conflict
+from app.core.exceptions import AppError, conflict, forbidden_role
 from app.core.time import utcnow
+from app.db.base import UTCDateTime
 from app.models.asset import Asset
 from app.models.enums import CLOSED_STATUSES, FindingStatus, Role
 from app.models.finding import Finding
 from app.models.user import User
 from app.models.vulnerability import Vulnerability
 from app.services import risk
+from app.sla import due_date
 
 Actor = Literal["staff", "owner"]
 
@@ -22,8 +22,6 @@ MIN_RESOLUTION_COMMENT = 10
 
 S = FindingStatus
 
-# Из какого статуса в какой можно перейти и кто вправе: staff — admin и analyst,
-# owner — владелец актива.
 TRANSITIONS: dict[FindingStatus, dict[FindingStatus, frozenset[Actor]]] = {
     S.new: {
         S.confirmed: frozenset({"staff"}),
@@ -49,7 +47,11 @@ TRANSITIONS: dict[FindingStatus, dict[FindingStatus, frozenset[Actor]]] = {
 
 
 def actor_for(role: Role) -> Actor:
-    return "owner" if role == Role.owner else "staff"
+    if role in (Role.admin, Role.analyst):
+        return "staff"
+    if role == Role.owner:
+        return "owner"
+    raise forbidden_role()
 
 
 def allowed_transitions(current: FindingStatus, actor: Actor) -> list[FindingStatus]:
@@ -58,7 +60,7 @@ def allowed_transitions(current: FindingStatus, actor: Actor) -> list[FindingSta
 
 
 def check_transition(current: FindingStatus, target: FindingStatus, actor: Actor) -> None:
-    """Проверяет переход по матрице BR-6.
+    """Проверяет смену статуса с учётом роли.
 
     Переход вне матрицы (включая переход в тот же статус) — 409 со списком допустимых.
     Переход есть, но этому пользователю не разрешён — 403.
@@ -82,10 +84,10 @@ def change_status(
     db: Session,
     finding: Finding,
     target: FindingStatus,
-    actor: Actor,
+    role: Role,
     resolution_comment: str | None,
 ) -> Finding:
-    check_transition(finding.status, target, actor)
+    check_transition(finding.status, target, actor_for(role))
     comment = (resolution_comment or "").strip()
     if target == FindingStatus.fixed and len(comment) < MIN_RESOLUTION_COMMENT:
         raise AppError(
@@ -103,11 +105,13 @@ def change_status(
     return finding
 
 
-def recalculate(finding: Finding, asset: Asset, vulnerability: Vulnerability) -> None:
+def _recalculate(finding: Finding) -> None:
     """Пересчитывает risk_score, risk_level и due_date. Вызывается явно, не триггером БД."""
-    finding.risk_score = risk.risk_score(vulnerability.cvss_base_score, asset.criticality)
+    finding.risk_score = risk.risk_score(
+        finding.vulnerability.cvss_base_score, finding.asset.criticality
+    )
     finding.risk_level = risk.risk_level(finding.risk_score)
-    finding.due_date = risk.due_date(finding.first_detected_at, finding.risk_level)
+    finding.due_date = due_date(finding.first_detected_at, finding.risk_level)
 
 
 def _recalculable(db: Session, *conditions: object) -> list[Finding]:
@@ -117,22 +121,12 @@ def _recalculable(db: Session, *conditions: object) -> list[Finding]:
 
 def recalculate_for_asset(db: Session, asset: Asset) -> None:
     for finding in _recalculable(db, Finding.asset_id == asset.id):
-        recalculate(finding, asset, finding.vulnerability)
+        _recalculate(finding)
 
 
 def recalculate_for_vulnerability(db: Session, vulnerability: Vulnerability) -> None:
     for finding in _recalculable(db, Finding.vulnerability_id == vulnerability.id):
-        recalculate(finding, finding.asset, vulnerability)
-
-
-def find_open(db: Session, asset_id: int, vulnerability_id: int) -> Finding | None:
-    return db.scalars(
-        select(Finding).where(
-            Finding.asset_id == asset_id,
-            Finding.vulnerability_id == vulnerability_id,
-            Finding.status.not_in(CLOSED_STATUSES),
-        )
-    ).first()
+        _recalculate(finding)
 
 
 def register_detection(
@@ -143,11 +137,23 @@ def register_detection(
     Коммит выполняет вызывающий код.
     """
     now = now or utcnow()
-    existing = find_open(db, asset.id, vulnerability.id)
+    # В SQLite UPDATE удерживает блокировку записи до коммита даже при отсутствии совпадений.
+    increment = (
+        update(Finding)
+        .where(
+            Finding.asset_id == asset.id,
+            Finding.vulnerability_id == vulnerability.id,
+            Finding.status.not_in(CLOSED_STATUSES),
+        )
+        .values(
+            detection_count=Finding.detection_count + 1,
+            last_detected_at=func.max(Finding.last_detected_at, literal(now, UTCDateTime())),
+        )
+        .returning(Finding)
+        .execution_options(populate_existing=True, synchronize_session=False)
+    )
+    existing = db.scalars(increment).one_or_none()
     if existing is not None:
-        existing.last_detected_at = now
-        existing.detection_count += 1
-        db.flush()
         return existing, False
 
     finding = Finding(
@@ -160,7 +166,7 @@ def register_detection(
     )
     finding.asset = asset
     finding.vulnerability = vulnerability
-    recalculate(finding, asset, vulnerability)
+    _recalculate(finding)
     db.add(finding)
     db.flush()
     return finding, True

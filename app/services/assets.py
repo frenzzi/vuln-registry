@@ -1,5 +1,3 @@
-"""Активы и группы активов (BR-2, BR-4)."""
-
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
@@ -13,9 +11,7 @@ from app.schemas.asset import AssetCreate, AssetUpdate
 from app.schemas.asset_group import AssetGroupCreate
 from app.services import findings as findings_service
 
-# Поля, которые владелец актива изменять не вправе.
 OWNER_EDITABLE_FIELDS = {"description"}
-# Поля, которым допустимо присвоить null.
 NULLABLE_FIELDS = {"hostname", "ip_address", "description"}
 
 
@@ -23,18 +19,15 @@ def _reference_error(field: str, message: str) -> AppError:
     return AppError(422, "REFERENCE_NOT_FOUND", message, {"field": field})
 
 
-def ensure_group(db: Session, group_id: int) -> AssetGroup:
-    group = db.get(AssetGroup, group_id)
-    if group is None:
+def _ensure_group(db: Session, group_id: int) -> None:
+    if db.get(AssetGroup, group_id) is None:
         raise _reference_error("group_id", "Группа активов не найдена")
-    return group
 
 
-def ensure_owner(db: Session, owner_id: int) -> User:
+def _ensure_owner(db: Session, owner_id: int) -> None:
     owner = db.get(User, owner_id)
     if owner is None or not owner.is_active:
         raise _reference_error("owner_id", "Владелец не найден или заблокирован")
-    return owner
 
 
 def _ensure_hostname_free(
@@ -61,7 +54,10 @@ def create_group(db: Session, data: AssetGroupCreate) -> AssetGroup:
     return group
 
 
-def delete_group(db: Session, group: AssetGroup) -> None:
+def delete_group(db: Session, group_id: int) -> None:
+    group = db.get(AssetGroup, group_id)
+    if group is None:
+        raise not_found("ASSET_GROUP_NOT_FOUND", "Группа активов не найдена")
     has_assets = db.scalars(select(Asset.id).where(Asset.group_id == group.id)).first()
     if has_assets is not None:
         raise conflict("ASSET_GROUP_NOT_EMPTY", "В группе есть активы, удаление невозможно")
@@ -70,8 +66,8 @@ def delete_group(db: Session, group: AssetGroup) -> None:
 
 
 def create_asset(db: Session, data: AssetCreate) -> Asset:
-    ensure_group(db, data.group_id)
-    ensure_owner(db, data.owner_id)
+    _ensure_group(db, data.group_id)
+    _ensure_owner(db, data.owner_id)
     _ensure_hostname_free(db, data.group_id, data.hostname)
     asset = Asset(**data.model_dump())
     db.add(asset)
@@ -103,9 +99,9 @@ def update_asset(db: Session, asset: Asset, user: User, data: AssetUpdate) -> As
             )
 
     if "group_id" in changes:
-        ensure_group(db, changes["group_id"])
+        _ensure_group(db, changes["group_id"])
     if "owner_id" in changes:
-        ensure_owner(db, changes["owner_id"])
+        _ensure_owner(db, changes["owner_id"])
     new_group = changes.get("group_id", asset.group_id)
     new_hostname = changes.get("hostname", asset.hostname)
     if "group_id" in changes or "hostname" in changes:
@@ -139,7 +135,3 @@ def findings_summary(db: Session, asset_id: int) -> dict[str, int]:
     for level, count in rows:
         summary[level.value] = count
     return summary
-
-
-def group_not_found() -> AppError:
-    return not_found("ASSET_GROUP_NOT_FOUND", "Группа активов не найдена")

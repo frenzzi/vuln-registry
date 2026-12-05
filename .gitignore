@@ -13,6 +13,8 @@ dist_obf/
 /alembic/README
 /docs/
 /security/
+/.schemathesis/
+/pyarmor.bug.log
 /.env.example
 /.gitattributes
 /scripts/run_dev.py

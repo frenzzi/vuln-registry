@@ -41,7 +41,5 @@ class FindingStatus(StrEnum):
     closed = "closed"
 
 
-# Обнаружение считается открытым, пока оно не closed и не false_positive.
 CLOSED_STATUSES = (FindingStatus.closed, FindingStatus.false_positive)
-# Статусы, в которых срок устранения ещё «горит».
 UNRESOLVED_STATUSES = (FindingStatus.new, FindingStatus.confirmed, FindingStatus.in_progress)

@@ -1,5 +1,3 @@
-"""Общие данные и помощники для тестов."""
-
 from dataclasses import dataclass, field
 from datetime import timedelta
 from typing import Any

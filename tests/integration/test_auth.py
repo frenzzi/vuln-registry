@@ -122,7 +122,6 @@ async def test_blocked_user_cannot_login_and_token_stops_working(
     assert response.status_code == 403
     assert response.json()["error"]["code"] == "AUTH_USER_INACTIVE"
 
-    # Неверный пароль у заблокированного ничем не отличается от обычного отказа
     response = await login(anon, "owner2", "Wrong-Password-1")
     assert response.status_code == 401
 

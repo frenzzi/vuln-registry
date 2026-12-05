@@ -3,7 +3,6 @@ import pytest
 from app.models.enums import Criticality, Severity
 from app.services.risk import risk_level, risk_score, roundup_1
 
-# Таблица 4.9 ТЗ: базовый балл → риск для каждой критичности актива.
 RISK_TABLE = [
     (9.8, {"low": 4.9, "medium": 7.4, "high": 9.8, "critical": 10.0}),
     (7.8, {"low": 3.9, "medium": 5.9, "high": 7.8, "critical": 9.8}),
@@ -25,7 +24,6 @@ def test_risk_score_is_capped_at_ten() -> None:
 
 
 def test_level_can_drop_below_cvss_severity() -> None:
-    # 7.8 (high по CVSS) на малокритичном активе — уже low
     assert risk_level(risk_score(7.8, Criticality.low)) == Severity.low
 
 

@@ -1,5 +1,3 @@
-"""Каталог уязвимостей (BR-3, BR-4)."""
-
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 

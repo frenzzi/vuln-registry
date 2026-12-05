@@ -15,7 +15,6 @@ from app.services.findings import (
 
 S = FindingStatus
 
-# Матрица BR-6, записанная независимо от кода.
 ALLOWED = {
     S.new: {S.confirmed, S.false_positive},
     S.confirmed: {S.in_progress, S.false_positive},
@@ -92,7 +91,7 @@ def _finding(status: FindingStatus) -> Finding:
 def test_fixed_requires_a_comment_of_ten_characters(comment: str | None) -> None:
     finding = _finding(S.in_progress)
     with pytest.raises(AppError) as exc_info:
-        change_status(MagicMock(), finding, S.fixed, "staff", comment)
+        change_status(MagicMock(), finding, S.fixed, Role.analyst, comment)
     assert exc_info.value.status_code == 422
     assert exc_info.value.code == "FINDING_RESOLUTION_COMMENT_REQUIRED"
     assert finding.status == S.in_progress
@@ -101,11 +100,11 @@ def test_fixed_requires_a_comment_of_ten_characters(comment: str | None) -> None
 def test_fixed_with_comment_and_closed_sets_timestamp() -> None:
     db = MagicMock()
     finding = _finding(S.in_progress)
-    change_status(db, finding, S.fixed, "owner", "Обновлён пакет до версии 1.25.3")
+    change_status(db, finding, S.fixed, Role.owner, "Обновлён пакет до версии 1.25.3")
     assert finding.status == S.fixed
     assert finding.resolution_comment == "Обновлён пакет до версии 1.25.3"
     assert finding.closed_at is None
 
-    change_status(db, finding, S.closed, "staff", None)
+    change_status(db, finding, S.closed, Role.admin, None)
     assert finding.status == S.closed
     assert finding.closed_at is not None

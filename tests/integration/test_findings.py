@@ -58,7 +58,6 @@ async def test_full_lifecycle_over_http(analyst: AsyncClient, world: World) -> N
 
 
 async def test_other_paths_through_the_state_machine(analyst: AsyncClient, world: World) -> None:
-    # new → false_positive → closed
     first = (await create_finding(analyst, world, "a1", "v_med")).json()["id"]
     assert (await set_status(analyst, first, "false_positive")).status_code == 200
     assert (await set_status(analyst, first, "closed")).status_code == 200
@@ -136,7 +135,6 @@ async def test_deduplication_increments_counter_instead_of_creating(
     assert body["due_date"] == first.json()["due_date"]
     assert (await admin.get(f"{API}/findings")).json()["total"] == 1
 
-    # После закрытия возвращённая уязвимость создаёт новое обнаружение, старое не трогается
     for status, comment in (
         ("in_progress", None),
         ("fixed", "Исправлено обновлением"),
@@ -190,9 +188,15 @@ async def test_import_is_partial_on_unknown_cve(
     assert response.status_code == 200
     body = response.json()
     assert (body["created"], body["updated"]) == (2, 1)
-    assert [(e["index"], e["code"]) for e in body["errors"]] == [
-        (2, "VULN_NOT_FOUND"),
-        (3, "ASSET_NOT_FOUND"),
+    assert body["errors"] == [
+        {
+            "index": 2, **payload["items"][2],
+            "code": "VULN_NOT_FOUND", "message": "Уязвимость отсутствует в каталоге",
+        },
+        {
+            "index": 3, **payload["items"][3],
+            "code": "ASSET_NOT_FOUND", "message": "Актив не найден",
+        },
     ]
     listing = await admin.get(f"{API}/findings")
     assert listing.json()["total"] == 2
@@ -220,6 +224,11 @@ async def test_overdue_filter_and_flag(
     only_overdue = await analyst.get(f"{API}/findings", params={"overdue": "true"})
     assert [f["id"] for f in only_overdue.json()["items"]] == [overdue]
     assert only_overdue.json()["items"][0]["is_overdue"] is True
+
+    detail = await analyst.get(f"{API}/findings/{overdue}")
+    assert detail.json()["is_overdue"] is True
+    summary = await analyst.get(f"{API}/analytics/summary")
+    assert summary.json()["findings_overdue"] == only_overdue.json()["total"]
 
     not_overdue = await analyst.get(f"{API}/findings", params={"overdue": "false"})
     assert overdue not in {f["id"] for f in not_overdue.json()["items"]}

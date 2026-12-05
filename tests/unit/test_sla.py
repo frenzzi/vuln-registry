@@ -3,7 +3,7 @@ from datetime import UTC, date, datetime
 import pytest
 
 from app.models.enums import FindingStatus, Severity
-from app.services.risk import due_date, is_overdue
+from app.sla import due_date, is_overdue
 
 FIRST_DETECTED = datetime(2026, 1, 10, 23, 30, tzinfo=UTC)
 

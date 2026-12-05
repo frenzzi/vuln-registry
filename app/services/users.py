@@ -1,5 +1,3 @@
-"""Регистрация, вход, смена пароля и администрирование пользователей (BR-1, BR-2)."""
-
 from functools import lru_cache
 
 from sqlalchemy import select
@@ -43,14 +41,13 @@ def create_user(
         role=role,
     )
     db.add(user)
-    db.commit()
-    db.refresh(user)
+    db.flush()
     return user
 
 
 def register(db: Session, data: UserRegister) -> User:
     """Самостоятельная регистрация: роль всегда owner, повысить может только администратор."""
-    return create_user(
+    user = create_user(
         db,
         username=data.username,
         email=data.email,
@@ -58,6 +55,8 @@ def register(db: Session, data: UserRegister) -> User:
         password=data.password,
         role=Role.owner,
     )
+    db.commit()
+    return user
 
 
 def authenticate(db: Session, username: str, password: str) -> User:

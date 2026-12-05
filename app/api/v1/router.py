@@ -1,6 +1,5 @@
 from fastapi import APIRouter
 
-# Роутеры подключаются явными импортами: динамический обход пакета ломается после обфускации.
 from app.api.v1.endpoints import (
     analytics,
     asset_groups,

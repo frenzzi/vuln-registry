@@ -1,5 +1,3 @@
-"""Разбор вектора и расчёт базового балла CVSS v3.1 (BR-3)."""
-
 from dataclasses import dataclass
 
 from app.core.exceptions import AppError
@@ -15,7 +13,6 @@ UI = {"N": 0.85, "R": 0.62}
 S = {"U": None, "C": None}
 CIA = {"H": 0.56, "L": 0.22, "N": 0.0}
 
-# Допустимые значения каждой базовой метрики.
 ALLOWED: dict[str, set[str]] = {
     "AV": set(AV),
     "AC": set(AC),

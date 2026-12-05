@@ -3,18 +3,18 @@ from typing import Annotated
 from fastapi import APIRouter, Query, Response
 from sqlalchemy import select
 
-from app.core.config import API_PREFIX
-from app.core.deps import (
+from app.api.deps import (
     AccessibleFinding,
     CurrentUser,
     DbSession,
     Pagination,
     StaffUser,
 )
+from app.core.config import API_PREFIX
 from app.core.exceptions import AppError, conflict, not_found
 from app.core.time import utc_today
 from app.models.asset import Asset
-from app.models.enums import FindingStatus, Role, Severity
+from app.models.enums import UNRESOLVED_STATUSES, FindingStatus, Role, Severity
 from app.models.finding import Finding
 from app.models.vulnerability import Vulnerability
 from app.schemas.common import Page
@@ -22,14 +22,12 @@ from app.schemas.finding import (
     FindingAssigneeChange,
     FindingCreate,
     FindingDetail,
-    FindingImportError,
     FindingImportRequest,
     FindingImportResult,
     FindingOut,
     FindingStatusChange,
 )
 from app.services import findings as findings_service
-from app.services import risk
 from app.services.queries import apply_sort, paginate
 
 router = APIRouter(tags=["findings"])
@@ -82,9 +80,7 @@ def list_findings(
             Vulnerability.cve_id == cve_id.upper()
         )
     if overdue is not None:
-        is_overdue = (Finding.due_date < utc_today()) & Finding.status.not_in(
-            risk.NOT_OVERDUE_STATUSES
-        )
+        is_overdue = (Finding.due_date < utc_today()) & Finding.status.in_(UNRESOLVED_STATUSES)
         stmt = stmt.where(is_overdue if overdue else ~is_overdue)
     stmt = apply_sort(stmt, sort, SORT_FIELDS, default="-first_detected_at", tiebreak=Finding.id)
     items, total = paginate(db, stmt, page)
@@ -106,11 +102,7 @@ def import_findings(
     ошибкой (неизвестный CVE, актив) попадают в `errors`, остальные обрабатываются.
     """
     result = findings_service.import_detections(db, [(i.asset_id, i.cve_id) for i in data.items])
-    return FindingImportResult(
-        created=result.created,
-        updated=result.updated,
-        errors=[FindingImportError(**vars(e)) for e in result.errors],
-    )
+    return FindingImportResult.model_validate(result, from_attributes=True)
 
 
 @router.post("", response_model=FindingOut, status_code=201, summary="Регистрация обнаружения")
@@ -161,9 +153,8 @@ def change_status(
     не короче 10 символов. Переходы `confirmed`, `false_positive`, `closed` — только
     администратор и аналитик; `in_progress`, `fixed` — также владелец актива.
     """
-    actor = findings_service.actor_for(user.role)
     updated = findings_service.change_status(
-        db, finding, data.status, actor, data.resolution_comment
+        db, finding, data.status, user.role, data.resolution_comment
     )
     return FindingOut.model_validate(updated)
 

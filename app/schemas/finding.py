@@ -5,7 +5,7 @@ from pydantic import BaseModel, Field, computed_field
 from app.core.time import utc_today
 from app.models.enums import Criticality, FindingStatus, Severity
 from app.schemas.common import ORMModel, UTCDatetime
-from app.services import risk
+from app.sla import is_overdue
 
 
 class FindingOut(ORMModel):
@@ -28,7 +28,7 @@ class FindingOut(ORMModel):
     @computed_field  # type: ignore[prop-decorator]
     @property
     def is_overdue(self) -> bool:
-        return risk.is_overdue(self.due_date, self.status, utc_today())
+        return is_overdue(self.due_date, self.status, utc_today())
 
 
 class FindingAssetBrief(ORMModel):

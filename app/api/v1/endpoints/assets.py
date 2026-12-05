@@ -4,8 +4,7 @@ from fastapi import APIRouter, Query, Response
 from sqlalchemy import case, select
 from sqlalchemy.orm import Session
 
-from app.core.config import API_PREFIX
-from app.core.deps import (
+from app.api.deps import (
     AccessibleAsset,
     AdminUser,
     CurrentUser,
@@ -13,6 +12,7 @@ from app.core.deps import (
     Pagination,
     StaffUser,
 )
+from app.core.config import API_PREFIX
 from app.models.asset import Asset
 from app.models.enums import AssetType, Criticality, Role
 from app.schemas.asset import AssetCreate, AssetDetail, AssetOut, AssetUpdate

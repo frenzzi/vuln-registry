@@ -3,8 +3,8 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, Response
 from fastapi.security import OAuth2PasswordRequestForm
 
+from app.api.deps import CurrentUser, DbSession
 from app.core.config import API_PREFIX
-from app.core.deps import CurrentUser, DbSession
 from app.core.security import create_access_token
 from app.schemas.auth import ChangePasswordRequest, TokenResponse
 from app.schemas.common import Message

@@ -3,7 +3,7 @@ from typing import Annotated
 from fastapi import APIRouter, Query
 from sqlalchemy import select
 
-from app.core.deps import AdminUser, DbSession, Pagination
+from app.api.deps import AdminUser, DbSession, Pagination
 from app.core.exceptions import not_found
 from app.models.enums import Role
 from app.models.user import User

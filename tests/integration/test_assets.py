@@ -157,7 +157,6 @@ async def test_hostname_unique_within_group(
     )
     assert other_group.status_code == 201
 
-    # Перенос в группу, где такой hostname уже есть, тоже конфликт
     moved = await analyst.patch(
         f"{API}/assets/{other_group.json()['id']}", json={"group_id": world.groups["IT-INFRA"]}
     )
@@ -194,7 +193,6 @@ async def test_soft_delete_closes_findings(
     for finding_id in [*open_ids, marked]:
         assert get_finding(session_factory, finding_id).closed_at is not None
 
-    # Нового обнаружения на выведенном из учёта активе не создать
     response = await admin.post(
         f"{API}/findings", json={"asset_id": asset, "vulnerability_id": world.vulns["v_crit"]}
     )
@@ -234,7 +232,6 @@ async def test_asset_groups(
     counts = {g["code"]: g["assets_count"] for g in listing.json()["items"]}
     assert counts == {"IT-INFRA": 2, "OFFICE": 1}
 
-    # Владелец видит число только своих активов
     own = await owner1.get(f"{API}/asset-groups")
     assert {g["code"]: g["assets_count"] for g in own.json()["items"]} == {
         "IT-INFRA": 2,
@@ -260,4 +257,6 @@ async def test_asset_groups(
     assert not_empty.status_code == 409
     assert not_empty.json()["error"]["code"] == "ASSET_GROUP_NOT_EMPTY"
     assert (await admin.delete(f"{API}/asset-groups/{created.json()['id']}")).status_code == 204
-    assert (await admin.delete(f"{API}/asset-groups/{created.json()['id']}")).status_code == 404
+    missing = await admin.delete(f"{API}/asset-groups/{created.json()['id']}")
+    assert missing.status_code == 404
+    assert missing.json()["error"]["code"] == "ASSET_GROUP_NOT_FOUND"

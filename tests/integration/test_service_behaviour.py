@@ -1,6 +1,7 @@
-"""Служебное поведение: формат ошибок, схема OpenAPI, миграции, сид-данные."""
-
+from concurrent.futures import ThreadPoolExecutor
+from datetime import timedelta
 from pathlib import Path
+from threading import Barrier
 
 import pytest
 from alembic.autogenerate import compare_metadata
@@ -9,16 +10,20 @@ from alembic.runtime.migration import MigrationContext
 from fastapi import FastAPI
 from httpx import ASGITransport, AsyncClient
 from sqlalchemy import create_engine, inspect, select
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, sessionmaker
 
 from alembic import command
-from app.core.exceptions import register_exception_handlers
+from app.api.errors import register_exception_handlers
+from app.core.exceptions import AppError
 from app.db.base import Base
-from app.db.seed import DEBUG_PASSWORDS, seed_database
+from app.db.session import create_db_engine
 from app.models.asset import Asset
 from app.models.enums import FindingStatus, Role
 from app.models.finding import Finding
 from app.models.user import User
+from app.models.vulnerability import Vulnerability
+from app.services.findings import register_detection
+from seed_demo import DEBUG_PASSWORDS, seed_database
 from tests.helpers import API
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -119,6 +124,65 @@ def test_migrations_create_the_schema_described_by_models(tmp_path: Path) -> Non
     command.downgrade(_alembic_config(url), "base")
     assert set(inspect(engine).get_table_names()) <= {"alembic_version"}
     engine.dispose()
+
+
+def test_failed_seed_leaves_no_users(session_factory: sessionmaker[Session]) -> None:
+    with session_factory() as db:
+        with pytest.raises(AppError) as error:
+            seed_database(db, {**DEBUG_PASSWORDS, "analyst": "x"})
+        assert error.value.code == "PASSWORD_POLICY_VIOLATION"
+        db.commit()
+
+    with session_factory() as db:
+        assert db.scalars(select(User)).all() == []
+        seed_database(db, DEBUG_PASSWORDS)
+        assert len(db.scalars(select(User)).all()) == 4
+
+
+@pytest.mark.parametrize("already_open", [False, True])
+def test_concurrent_detections(tmp_path: Path, already_open: bool) -> None:
+    engine = create_db_engine(f"sqlite:///{(tmp_path / 'findings.db').as_posix()}")
+    try:
+        Base.metadata.create_all(engine)
+        with Session(engine) as db:
+            seed_database(db, DEBUG_PASSWORDS)
+            finding = db.scalars(select(Finding).where(Finding.status == FindingStatus.new)).first()
+            assert finding is not None
+            asset_id, vuln_id = finding.asset_id, finding.vulnerability_id
+            latest = finding.last_detected_at
+            if not already_open:
+                db.delete(finding)
+                db.commit()
+
+        pair = select(Finding).where(
+            Finding.asset_id == asset_id, Finding.vulnerability_id == vuln_id
+        )
+        detected_at = latest - timedelta(days=1)
+        ready = Barrier(2)
+
+        def record() -> bool:
+            with Session(engine) as db:
+                asset = db.get(Asset, asset_id)
+                vuln = db.get(Vulnerability, vuln_id)
+                assert asset is not None and vuln is not None
+                previous = db.scalar(pair)
+                ready.wait(timeout=10)
+                detected, created = register_detection(db, asset, vuln, now=detected_at)
+                if previous is not None:
+                    assert detected.id == previous.id
+                db.commit()
+                return created
+
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            workers = [pool.submit(record) for _ in range(2)]
+            assert sum(worker.result() for worker in workers) == (0 if already_open else 1)
+
+        with Session(engine) as db:
+            finding = db.scalars(pair).one()
+            assert finding.detection_count == (3 if already_open else 2)
+            assert finding.last_detected_at == (latest if already_open else detected_at)
+    finally:
+        engine.dispose()
 
 
 def test_seed_is_idempotent_and_covers_all_statuses(db: Session) -> None:

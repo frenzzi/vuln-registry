@@ -1,8 +1,8 @@
 from fastapi import APIRouter, Response
 from sqlalchemy import func, select
 
+from app.api.deps import AdminUser, CurrentUser, DbSession, Pagination, StaffUser
 from app.core.config import API_PREFIX
-from app.core.deps import AdminUser, CurrentUser, DbSession, Pagination, StaffUser
 from app.models.asset import Asset
 from app.models.asset_group import AssetGroup
 from app.models.enums import Role
@@ -44,8 +44,5 @@ def create_group(
 @router.delete("/{group_id}", status_code=204, summary="Удаление группы")
 def delete_group(group_id: int, _admin: AdminUser, db: DbSession) -> Response:
     """Удаляет группу. Только администратор. Если в группе есть активы — 409."""
-    group = db.get(AssetGroup, group_id)
-    if group is None:
-        raise assets_service.group_not_found()
-    assets_service.delete_group(db, group)
+    assets_service.delete_group(db, group_id)
     return Response(status_code=204)

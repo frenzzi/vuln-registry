@@ -1,7 +1,7 @@
 from fastapi import APIRouter
 from sqlalchemy import func, select
 
-from app.core.deps import CurrentUser, DbSession
+from app.api.deps import CurrentUser, DbSession
 from app.core.time import utc_today
 from app.models.asset import Asset
 from app.models.enums import UNRESOLVED_STATUSES, FindingStatus, Role, Severity
@@ -10,7 +10,6 @@ from app.schemas.analytics import AnalyticsSummary
 from app.schemas.finding import FindingOut
 
 router = APIRouter(tags=["analytics"])
-
 
 @router.get("/summary", response_model=AnalyticsSummary, summary="Сводка")
 def summary(user: CurrentUser, db: DbSession) -> AnalyticsSummary:

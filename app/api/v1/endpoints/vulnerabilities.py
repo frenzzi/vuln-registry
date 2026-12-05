@@ -3,8 +3,8 @@ from typing import Annotated
 from fastapi import APIRouter, Query, Response
 from sqlalchemy import select
 
+from app.api.deps import AdminUser, CurrentUser, DbSession, Pagination, StaffUser
 from app.core.config import API_PREFIX
-from app.core.deps import AdminUser, CurrentUser, DbSession, Pagination, StaffUser
 from app.core.exceptions import not_found
 from app.models.enums import Severity
 from app.models.vulnerability import Vulnerability

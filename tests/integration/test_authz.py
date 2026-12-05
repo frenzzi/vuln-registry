@@ -1,5 +1,3 @@
-"""Матрица прав BR-2: ролевой и объектный уровни авторизации."""
-
 import pytest
 from httpx import AsyncClient
 from sqlalchemy.orm import Session, sessionmaker
@@ -27,7 +25,6 @@ async def test_users_endpoints_are_admin_only(
             for response in (listing, detail, patch):
                 assert response.status_code == 403
                 assert response.json()["error"]["code"] == "AUTHZ_ROLE_FORBIDDEN"
-    # Аналитик не смог повысить владельца до администратора
     assert (await admin.get(f"{API}/users/{target}")).json()["role"] == "owner"
 
 
@@ -56,7 +53,6 @@ async def test_admin_cannot_modify_own_role_or_activity(
     current = (await admin.get(me)).json()
     assert current["role"] == "admin"
     assert current["is_active"] is True
-    # Своё имя менять можно, а повторная отправка той же роли ничего не меняет
     assert (await admin.patch(me, json={"full_name": "Главный Админ"})).status_code == 200
     assert (await admin.patch(me, json={"role": "admin"})).status_code == 200
 
@@ -73,7 +69,6 @@ async def test_role_matrix_for_groups_assets_and_catalog(
     }
     vuln_body = {"cve_id": "CVE-2026-20000", "title": "Тестовая запись", "cvss_vector": V_CRITICAL}
 
-    # Создание групп: admin и analyst, но не owner
     assert (
         await owner1.post(f"{API}/asset-groups", json={"name": "Г1", "code": "G1"})
     ).status_code == 403
@@ -84,7 +79,6 @@ async def test_role_matrix_for_groups_assets_and_catalog(
         await admin.post(f"{API}/asset-groups", json={"name": "Г3", "code": "G3"})
     ).status_code == 201
 
-    # Создание активов
     denied = await owner1.post(f"{API}/assets", json=asset_body)
     assert denied.status_code == 403
     assert denied.json()["error"]["code"] == "AUTHZ_ROLE_FORBIDDEN"
@@ -95,13 +89,11 @@ async def test_role_matrix_for_groups_assets_and_catalog(
         await admin.post(f"{API}/assets", json={**asset_body, "hostname": "h2"})
     ).status_code == 201
 
-    # Удаление актива: только admin; владелец своего актива тоже получает 403
     own = world.assets["a1"]
     assert (await owner1.delete(f"{API}/assets/{own}")).status_code == 403
     assert (await analyst.delete(f"{API}/assets/{own}")).status_code == 403
     assert (await admin.delete(f"{API}/assets/{own}")).status_code == 204
 
-    # Каталог: ведут admin и analyst; удаляет только admin
     assert (await owner1.post(f"{API}/vulnerabilities", json=vuln_body)).status_code == 403
     created = await analyst.post(f"{API}/vulnerabilities", json=vuln_body)
     assert created.status_code == 201
@@ -112,7 +104,6 @@ async def test_role_matrix_for_groups_assets_and_catalog(
     assert (await analyst.delete(f"{API}/vulnerabilities/{vuln_id}")).status_code == 403
     assert (await admin.delete(f"{API}/vulnerabilities/{vuln_id}")).status_code == 204
 
-    # Удаление группы — только admin
     group = (await analyst.post(f"{API}/asset-groups", json={"name": "Г4", "code": "G4"})).json()[
         "id"
     ]
@@ -133,7 +124,6 @@ async def test_owner_sees_only_own_assets(
     assert ids == {world.assets["a1"], world.assets["a2"]}
     assert mine.json()["total"] == 2
 
-    # Фильтр по чужому владельцу не открывает чужое
     spoof = await owner1.get(f"{API}/assets", params={"owner_id": accounts.ids["owner2"]})
     assert spoof.json()["total"] == 0
 
@@ -181,7 +171,6 @@ async def test_owner_edits_description_but_not_protected_fields(
     assert ok.status_code == 200
     assert ok.json()["description"] == "Обновлено владельцем"
 
-    # Аналитик может менять и критичность, и владельца
     changed = await analyst.patch(url, json={"criticality": "high"})
     assert changed.status_code == 200
     assert changed.json()["criticality"] == "high"
@@ -208,7 +197,6 @@ async def test_owner_scope_for_findings_and_analytics(
     assert denied.json()["error"]["code"] == "FINDING_NOT_FOUND"
     assert (await owner2.get(f"{API}/findings/{foreign}")).status_code == 200
 
-    # Статус чужого обнаружения тоже скрыт
     response = await owner1.patch(
         f"{API}/findings/{foreign}/status", json={"status": "in_progress"}
     )
@@ -240,7 +228,6 @@ async def test_findings_status_transitions_by_role(
     assert (await analyst.patch(url, json={"status": "confirmed"})).status_code == 200
     assert (await owner1.patch(url, json={"status": "in_progress"})).status_code == 200
 
-    # Владелец не может ни закрыть, ни назначить исполнителя
     assert (await owner1.patch(url, json={"status": "false_positive"})).status_code == 409
     response = await owner1.patch(f"{API}/findings/{finding}/assignee", json={"assignee_id": None})
     assert response.status_code == 403

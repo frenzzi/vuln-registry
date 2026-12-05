@@ -14,8 +14,7 @@ ALGORITHM = "HS256"
 
 
 def _prehash(password: str) -> bytes:
-    # bcrypt учитывает только первые 72 байта и не принимает NUL, а пароль может быть
-    # длиной до 128 символов (в UTF-8 больше 72 байт). SHA-256 + base64 даёт 44 байта.
+    # SHA-256 в base64 занимает 44 байта и укладывается в лимит bcrypt (72 байта).
     digest = hashlib.sha256(password.encode("utf-8")).digest()
     return base64.b64encode(digest)
 

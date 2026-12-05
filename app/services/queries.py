@@ -1,5 +1,3 @@
-"""Общие помощники для списочных запросов: пагинация, сортировка, поиск."""
-
 from dataclasses import dataclass
 from typing import Any
 
