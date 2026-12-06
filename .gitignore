@@ -1,0 +1,21 @@
+.env
+*.db
+__pycache__/
+.pytest_cache/
+.ruff_cache/
+htmlcov/
+.coverage
+dist_obf/
+.venv/
+
+# Локальные материалы курсовой
+/README.md
+/alembic/README
+/docs/
+/security/
+/.schemathesis/
+/pyarmor.bug.log
+/.env.example
+/.gitattributes
+/scripts/run_dev.py
+/scripts/export_openapi.py
