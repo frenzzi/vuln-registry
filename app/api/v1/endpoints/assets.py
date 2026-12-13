@@ -129,7 +129,7 @@ def update_asset(
 
 @router.delete("/{asset_id}", status_code=204, summary="Удаление актива")
 def delete_asset(asset: AccessibleAsset, _admin: AdminUser, db: DbSession) -> Response:
-    """Логическое удаление: актив помечается неактивным, его обнаружения переводятся в `closed`.
+    """Актив становится неактивным. Его открытые обнаружения переходят в `closed`.
     Только администратор."""
     assets_service.delete_asset(db, asset)
     return Response(status_code=204)

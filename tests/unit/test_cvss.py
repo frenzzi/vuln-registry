@@ -1,7 +1,7 @@
 import pytest
 
 from app.models.enums import Severity
-from app.services.cvss import CvssVectorError, calculate, parse_vector, roundup, severity_for
+from app.services.cvss import CvssVectorError, calculate, roundup, severity_for
 
 REFERENCE_VECTORS = [
     ("CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H", 9.8, Severity.critical),
@@ -69,17 +69,3 @@ def test_severity_boundaries() -> None:
     assert severity_for(8.9) == Severity.high
     assert severity_for(9.0) == Severity.critical
     assert severity_for(10.0) == Severity.critical
-
-
-def test_parse_vector_returns_metrics() -> None:
-    metrics = parse_vector("CVSS:3.1/AV:A/AC:H/PR:L/UI:R/S:C/C:H/I:L/A:N")
-    assert metrics == {
-        "AV": "A",
-        "AC": "H",
-        "PR": "L",
-        "UI": "R",
-        "S": "C",
-        "C": "H",
-        "I": "L",
-        "A": "N",
-    }

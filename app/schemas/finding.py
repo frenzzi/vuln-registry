@@ -84,6 +84,9 @@ class FindingImportResult(BaseModel):
 
 class FindingStatusChange(BaseModel):
     status: FindingStatus
+    expected_status: FindingStatus | None = Field(
+        default=None, description="Статус, который пользователь видел при открытии карточки"
+    )
     resolution_comment: str | None = Field(default=None, max_length=2000)
 
 

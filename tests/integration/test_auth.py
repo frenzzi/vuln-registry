@@ -64,7 +64,7 @@ async def test_register_weak_password_lists_violations(anon: AsyncClient) -> Non
         json={**NEW_USER, "username": "SamePass12345", "password": "SamePass12345"},
     )
     assert same.status_code == 422
-    assert "совпадать" in same.json()["error"]["details"]["violations"][0]
+    assert "содержать" in same.json()["error"]["details"]["violations"][0]
 
     long_password = await anon.post(
         f"{API}/auth/register", json={**NEW_USER, "password": "Aa1" + "x" * 200}

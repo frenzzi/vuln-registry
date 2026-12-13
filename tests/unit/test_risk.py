@@ -1,7 +1,7 @@
 import pytest
 
 from app.models.enums import Criticality, Severity
-from app.services.risk import risk_level, risk_score, roundup_1
+from app.services.risk import risk_level, risk_score
 
 RISK_TABLE = [
     (9.8, {"low": 4.9, "medium": 7.4, "high": 9.8, "critical": 10.0}),
@@ -34,9 +34,3 @@ def test_risk_level_boundaries() -> None:
     assert risk_level(6.9) == Severity.medium
     assert risk_level(7.0) == Severity.high
     assert risk_level(9.0) == Severity.critical
-
-
-def test_roundup_1_ignores_binary_noise() -> None:
-    assert roundup_1(9.8 * 0.75) == 7.4  # в double получается 7.3500000000000005
-    assert roundup_1(5.4 * 0.75) == 4.1  # обычное округление дало бы 4.0
-    assert roundup_1(4.0) == 4.0

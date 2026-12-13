@@ -35,10 +35,10 @@ from app.models.user import User
 from app.services.users import create_user
 
 PASSWORDS = {
-    "admin": "Admin-Test-2026",
-    "analyst": "Analyst-Test-2026",
-    "owner1": "Owner1-Test-2026",
-    "owner2": "Owner2-Test-2026",
+    "admin": "Cedar-Test-2026",
+    "analyst": "Birch-Test-2026",
+    "owner1": "Aspen-Test-2026",
+    "owner2": "Maple-Test-2026",
 }
 ROLES = {
     "admin": Role.admin,

@@ -86,8 +86,10 @@ def change_status(
     target: FindingStatus,
     role: Role,
     resolution_comment: str | None,
+    expected_status: FindingStatus | None = None,
 ) -> Finding:
-    check_transition(finding.status, target, actor_for(role))
+    current = finding.status if expected_status is None else expected_status
+    check_transition(current, target, actor_for(role))
     comment = (resolution_comment or "").strip()
     if target == FindingStatus.fixed and len(comment) < MIN_RESOLUTION_COMMENT:
         raise AppError(
@@ -95,11 +97,20 @@ def change_status(
             "FINDING_RESOLUTION_COMMENT_REQUIRED",
             f"Для перехода в fixed нужен комментарий не короче {MIN_RESOLUTION_COMMENT} символов",
         )
-    finding.status = target
+    stmt = (
+        update(Finding)
+        .where(Finding.id == finding.id, Finding.status == current)
+        .values(status=target)
+    )
     if comment:
-        finding.resolution_comment = comment
+        stmt = stmt.values(resolution_comment=comment)
     if target == FindingStatus.closed:
-        finding.closed_at = utcnow()
+        stmt = stmt.values(closed_at=utcnow())
+    if db.scalar(stmt.returning(Finding.id)) is None:
+        db.rollback()
+        raise conflict(
+            "FINDING_STATUS_CHANGED", "Статус уже изменился. Обновите карточку обнаружения."
+        )
     db.commit()
     db.refresh(finding)
     return finding
@@ -176,7 +187,7 @@ def close_asset_findings(db: Session, asset: Asset) -> None:
     """При выводе актива из учёта закрывает все его ещё не закрытые обнаружения."""
     now = utcnow()
     stmt = select(Finding).where(
-        Finding.asset_id == asset.id, Finding.status != FindingStatus.closed
+        Finding.asset_id == asset.id, Finding.status.not_in(CLOSED_STATUSES)
     )
     for finding in db.scalars(stmt):
         finding.status = FindingStatus.closed

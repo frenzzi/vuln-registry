@@ -4,6 +4,10 @@ import pytest
 from httpx import AsyncClient
 from sqlalchemy.orm import Session, sessionmaker
 
+from app.core.exceptions import AppError
+from app.models.vulnerability import Vulnerability
+from app.schemas.vulnerability import VulnerabilityUpdate
+from app.services.vulnerabilities import update_vulnerability
 from tests.conftest import Accounts
 from tests.helpers import (
     API,
@@ -226,3 +230,35 @@ async def test_cvss_calculator(analyst: AsyncClient, owner1: AsyncClient) -> Non
     bad = await analyst.post(f"{API}/cvss/calculate", json={"vector": "CVSS:3.1/AV:N"})
     assert bad.status_code == 422
     assert bad.json()["error"]["code"] == "VULN_INVALID_CVSS_VECTOR"
+
+
+async def test_update_keeps_at_least_one_identifier(analyst: AsyncClient) -> None:
+    created = await analyst.post(f"{API}/vulnerabilities", json=vuln())
+    url = created.headers["Location"]
+    rejected = await analyst.patch(url, json={"cve_id": None, "title": "Новое название"})
+    assert rejected.status_code == 422
+    assert (await analyst.get(url)).json()["title"] == created.json()["title"]
+
+    swapped = await analyst.patch(url, json={"cve_id": None, "bdu_id": "BDU:2026-00001"})
+    assert swapped.status_code == 200
+    assert swapped.json()["cve_id"] is None
+    assert swapped.json()["bdu_id"] == "BDU:2026-00001"
+    assert (await analyst.patch(url, json={"bdu_id": None, "cve_id": None})).status_code == 422
+    assert (await analyst.get(url)).json()["bdu_id"] == "BDU:2026-00001"
+
+
+async def test_concurrent_identifier_removals_leave_one_id(
+    analyst: AsyncClient, session_factory: sessionmaker[Session]
+) -> None:
+    response = await analyst.post(f"{API}/vulnerabilities", json=vuln(bdu_id="BDU:2026-00001"))
+    url = response.headers["Location"]
+    with session_factory() as other:
+        stale = other.get(Vulnerability, response.json()["id"])
+        assert stale is not None
+        assert (await analyst.patch(url, json={"bdu_id": None})).status_code == 200
+        with pytest.raises(AppError) as error:
+            update_vulnerability(other, stale, VulnerabilityUpdate(cve_id=None))
+        assert error.value.code == "VULN_IDENTIFIERS_CHANGED"
+    saved = (await analyst.get(url)).json()
+    assert saved["cve_id"] == "CVE-2026-10001"
+    assert saved["bdu_id"] is None

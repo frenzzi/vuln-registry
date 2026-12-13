@@ -15,8 +15,8 @@ def password_violations(password: str, username: str) -> list[str]:
         problems.append("Нужна хотя бы одна прописная буква")
     if not any(ch.isdigit() for ch in password):
         problems.append("Нужна хотя бы одна цифра")
-    if password == username:
-        problems.append("Пароль не должен совпадать с именем пользователя")
+    if username.casefold() in password.casefold():
+        problems.append("Пароль не должен содержать имя пользователя")
     return problems
 
 

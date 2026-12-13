@@ -273,3 +273,17 @@ async def test_protected_endpoints_require_authentication(
     response = await getattr(anon, method)(f"{API}{path}")
     assert response.status_code == 401
     assert response.json()["error"]["code"] == "AUTH_INVALID_TOKEN"
+
+
+async def test_account_update_cannot_change_login_or_email(admin: AsyncClient, accounts) -> None:
+    url = f"{API}/users/{accounts.ids['owner1']}"
+    original = (await admin.get(url)).json()
+    other = (await admin.get(f"{API}/users/{accounts.ids['owner2']}")).json()
+    response = await admin.patch(
+        url, json={"username": other["username"], "email": other["email"], "full_name": "Новое имя"}
+    )
+    assert response.status_code == 200
+    saved = (await admin.get(url)).json()
+    assert saved["full_name"] == "Новое имя"
+    assert saved["username"] == original["username"]
+    assert saved["email"] == original["email"]

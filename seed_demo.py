@@ -20,10 +20,10 @@ from app.services.users import create_user
 
 # Пароли по умолчанию применяются только при APP_DEBUG=true.
 DEBUG_PASSWORDS = {
-    "admin": "Admin-Debug-2026",
-    "analyst": "Analyst-Debug-2026",
-    "owner1": "Owner1-Debug-2026",
-    "owner2": "Owner2-Debug-2026",
+    "admin": "Cedar-Debug-2026",
+    "analyst": "Birch-Debug-2026",
+    "owner1": "Aspen-Debug-2026",
+    "owner2": "Maple-Debug-2026",
 }
 
 USERS = [

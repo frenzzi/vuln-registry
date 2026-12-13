@@ -19,7 +19,7 @@ def register(data: UserRegister, db: DbSession, response: Response) -> UserOut:
     """Самостоятельная регистрация. Роль всегда `owner`: повысить её может только администратор.
 
     Пароль должен соответствовать политике: 10–128 символов, строчная и прописная буквы,
-    цифра, не совпадает с именем пользователя.
+    цифра, не содержит имя пользователя даже при другом регистре букв.
     """
     user = users_service.register(db, data)
     response.headers["Location"] = f"{API_PREFIX}/users/{user.id}"

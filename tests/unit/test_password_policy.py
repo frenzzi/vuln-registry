@@ -17,19 +17,20 @@ def test_too_long() -> None:
 
 
 def test_each_character_class_is_required() -> None:
-    assert password_violations("alllowercase1", "u") == ["Нужна хотя бы одна прописная буква"]
-    assert password_violations("ALLUPPERCASE1", "u") == ["Нужна хотя бы одна строчная буква"]
-    assert password_violations("NoDigitsHereAtAll", "u") == ["Нужна хотя бы одна цифра"]
+    assert password_violations("alllowercase1", "reader") == ["Нужна хотя бы одна прописная буква"]
+    assert password_violations("ALLUPPERCASE1", "reader") == ["Нужна хотя бы одна строчная буква"]
+    assert password_violations("NoDigitsHereAtAll", "reader") == ["Нужна хотя бы одна цифра"]
 
 
-def test_password_equal_to_username() -> None:
-    assert password_violations("SameName12345", "SameName12345") == [
-        "Пароль не должен совпадать с именем пользователя"
+@pytest.mark.parametrize("password", ["SameName12345", "Prefix-sAMEnAME12345-12"])
+def test_password_contains_username(password: str) -> None:
+    assert password_violations(password, "SameName12345") == [
+        "Пароль не должен содержать имя пользователя"
     ]
 
 
 def test_cyrillic_letters_count_as_letters() -> None:
-    assert password_violations("ПарольПароль1я", "u") == []
+    assert password_violations("ПарольПароль1я", "reader") == []
 
 
 def test_all_violations_are_listed_together() -> None:

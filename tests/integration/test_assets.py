@@ -189,9 +189,13 @@ async def test_soft_delete_closes_findings(
 
     listing = await admin.get(f"{API}/findings", params={"asset_id": asset})
     assert listing.json()["total"] == 3
-    assert {f["status"] for f in listing.json()["items"]} == {"closed"}
-    for finding_id in [*open_ids, marked]:
-        assert get_finding(session_factory, finding_id).closed_at is not None
+    for finding_id in open_ids:
+        closed = get_finding(session_factory, finding_id)
+        assert closed.status == FindingStatus.closed
+        assert closed.closed_at is not None
+    false_positive = get_finding(session_factory, marked)
+    assert false_positive.status == FindingStatus.false_positive
+    assert false_positive.closed_at is None
 
     response = await admin.post(
         f"{API}/findings", json={"asset_id": asset, "vulnerability_id": world.vulns["v_crit"]}

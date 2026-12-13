@@ -146,7 +146,8 @@ def get_finding(finding: AccessibleFinding) -> FindingDetail:
 def change_status(
     data: FindingStatusChange, finding: AccessibleFinding, user: CurrentUser, db: DbSession
 ) -> FindingOut:
-    """Единственный способ изменить статус обнаружения.
+    """Для защиты от изменения устаревшей карточки передайте её исходный статус в
+    expected_status. Если он изменился, сервер вернёт 409.
 
     Переход вне матрицы или в тот же статус — 409 `FINDING_INVALID_STATUS_TRANSITION` со
     списком допустимых в `details.allowed`. Переход в `fixed` требует `resolution_comment`
@@ -154,7 +155,7 @@ def change_status(
     администратор и аналитик; `in_progress`, `fixed` — также владелец актива.
     """
     updated = findings_service.change_status(
-        db, finding, data.status, user.role, data.resolution_comment
+        db, finding, data.status, user.role, data.resolution_comment, data.expected_status
     )
     return FindingOut.model_validate(updated)
 

@@ -1,7 +1,7 @@
-from sqlalchemy import func, select
+from sqlalchemy import func, select, update
 from sqlalchemy.orm import Session
 
-from app.core.exceptions import conflict
+from app.core.exceptions import AppError, conflict
 from app.models.finding import Finding
 from app.models.vulnerability import Vulnerability
 from app.schemas.vulnerability import VulnerabilityCreate, VulnerabilityUpdate
@@ -50,21 +50,38 @@ def update_vulnerability(
         for field, value in data.model_dump(exclude_unset=True).items()
         if value is not None or field in NULLABLE_FIELDS
     }
-    if "cve_id" in changes or "bdu_id" in changes:
-        _ensure_ids_free(
-            db,
-            changes.get("cve_id", vulnerability.cve_id),
-            changes.get("bdu_id", vulnerability.bdu_id),
-            exclude_id=vulnerability.id,
-        )
-
     vector_changed = (
         "cvss_vector" in changes and changes["cvss_vector"] != vulnerability.cvss_vector
     )
-    if "cvss_vector" in changes:
+    if vector_changed:
         result = cvss.calculate(changes["cvss_vector"])
-        vulnerability.cvss_base_score = result.base_score
-        vulnerability.cvss_severity = result.severity
+        changes.update(cvss_base_score=result.base_score, cvss_severity=result.severity)
+
+    cve = changes.get("cve_id", vulnerability.cve_id)
+    bdu = changes.get("bdu_id", vulnerability.bdu_id)
+    if cve is None and bdu is None:
+        raise AppError(
+            422, "VULN_IDENTIFIER_REQUIRED", "Сохраните хотя бы один идентификатор: CVE или БДУ"
+        )
+    if "cve_id" in changes or "bdu_id" in changes:
+        _ensure_ids_free(db, cve, bdu, exclude_id=vulnerability.id)
+        stmt = (
+            update(Vulnerability)
+            .where(
+                Vulnerability.id == vulnerability.id,
+                Vulnerability.cve_id == vulnerability.cve_id,
+                Vulnerability.bdu_id == vulnerability.bdu_id,
+            )
+            .values(cve_id=cve, bdu_id=bdu)
+        )
+        if db.scalar(stmt.returning(Vulnerability.id)) is None:
+            db.rollback()
+            raise conflict(
+                "VULN_IDENTIFIERS_CHANGED", "Идентификаторы изменились. Обновите карточку."
+            )
+        changes.pop("cve_id", None)
+        changes.pop("bdu_id", None)
+
     for field, value in changes.items():
         setattr(vulnerability, field, value)
     if vector_changed:

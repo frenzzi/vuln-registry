@@ -2,7 +2,10 @@ import pytest
 from httpx import AsyncClient
 from sqlalchemy.orm import Session, sessionmaker
 
-from app.models.enums import FindingStatus
+from app.core.exceptions import AppError
+from app.models.enums import FindingStatus, Role
+from app.models.finding import Finding
+from app.services.findings import change_status
 from tests.conftest import Accounts
 from tests.helpers import API, World, build_world, get_finding, insert_finding
 
@@ -332,3 +335,28 @@ async def test_analytics_summary(
     scores = [f["risk_score"] for f in body["top_risk_findings"]]
     assert scores == sorted(scores, reverse=True)
     assert len(body["top_risk_findings"]) == 2
+
+
+async def test_stale_status_cannot_overwrite_another_change(
+    analyst: AsyncClient, world: World, session_factory: sessionmaker[Session]
+) -> None:
+    fid = (await create_finding(analyst, world)).json()["id"]
+    with session_factory() as other:
+        stale = other.get(Finding, fid)
+        assert stale is not None and stale.status == FindingStatus.new
+        assert (await set_status(analyst, fid, "confirmed")).status_code == 200
+        with pytest.raises(AppError) as error:
+            change_status(
+                other, stale, FindingStatus.false_positive, Role.analyst, "Устаревшая запись"
+            )
+        assert error.value.code == "FINDING_STATUS_CHANGED"
+
+    url = f"{API}/findings/{fid}/status"
+    response = await analyst.patch(url, json={"status": "false_positive", "expected_status": "new"})
+    assert response.status_code == 409
+    assert response.json()["error"]["code"] == "FINDING_STATUS_CHANGED"
+    saved = get_finding(session_factory, fid)
+    assert saved.status == FindingStatus.confirmed
+    assert saved.resolution_comment is None
+    retry = await analyst.patch(url, json={"status": "in_progress", "expected_status": "confirmed"})
+    assert retry.status_code == 200
